@@ -120,6 +120,8 @@ class RipperRangeProxy {
             max(1, (concurrency / 8).ceil()).clamp(1, concurrency - 1);
   bool _closed = false;
   HttpServer? _server;
+  // Kept apart from the server: reading the port of a reclaimed socket throws.
+  int? _port;
   final String _token = List.generate(
     24,
     (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'),
@@ -131,12 +133,83 @@ class RipperRangeProxy {
       await server.close(force: true);
       throw StateError('Download session closed');
     }
-    _server = server;
+    _listen(server);
     autoConcurrency?.newSession();
     autoConcurrency?.onChanged = _drain;
+  }
+
+  void _listen(HttpServer server) {
+    _server = server;
+    _port = server.port;
     // Transport disconnects can also fail response.close(); each request owns
     // its cleanup in finally, so never leak those errors to the app's zone.
-    server.listen((request) => _serve(request).ignore());
+    // A listening socket the system took is handled by [revive].
+    server.listen(
+      (request) => _serve(request).ignore(),
+      onError: (Object _) {},
+    );
+  }
+
+  /// iOS may take the sockets of a suspended app, this listening socket
+  /// included: after a pause long enough for the screen to lock, mpv's
+  /// reconnects to the port are refused and both tracks end early. Returns
+  /// whether the proxy answers on its port again, listening on it anew if
+  /// needed, so that mpv's own reconnect gets through. False means the port
+  /// is lost and the media must be opened again with a new proxy.
+  Future<bool> revive() =>
+      _reviving ??= _revive().whenComplete(() => _reviving = null);
+  Future<bool>? _reviving;
+
+  Future<bool> _revive() async {
+    final port = _port;
+    if (_closed || port == null) return false;
+    if (await _answers(port)) return true;
+    final old = _server;
+    _server = null;
+    try {
+      // Requests already being served own detached sockets and keep going.
+      await old?.close().timeout(const Duration(seconds: 1));
+    } catch (_) {}
+    if (_closed) return false;
+    try {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
+      if (_closed) {
+        unawaited(server.close(force: true));
+        return false;
+      }
+      _listen(server);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// For tests: close the listening socket the way iOS takes it from a
+  /// suspended app, leaving the proxy otherwise as it is.
+  Future<void> closeListenerForTesting() async => _server?.close();
+
+  // No track lives at "/": a live proxy answers 404 at once.
+  static Future<bool> _answers(int port) async {
+    Socket? socket;
+    try {
+      socket =
+          await Socket.connect(
+              InternetAddress.loopbackIPv4,
+              port,
+              timeout: const Duration(seconds: 1),
+            )
+            ..add(
+              ascii.encode(
+                'GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n',
+              ),
+            );
+      await socket.first.timeout(const Duration(seconds: 1));
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      socket?.destroy();
+    }
   }
 
   String register(Iterable<String> urls, {bool isAudio = false}) {
@@ -184,7 +257,7 @@ class RipperRangeProxy {
       ),
       isAudio,
     );
-    return 'http://127.0.0.1:${_server!.port}$id';
+    return 'http://127.0.0.1:$_port$id';
   }
 
   void close() {

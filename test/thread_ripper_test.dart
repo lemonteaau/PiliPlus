@@ -577,6 +577,54 @@ void main() {
     expect(paths.length, count);
   });
 
+  // iOS takes the sockets of a suspended app; mpv's reconnects to the port
+  // are then refused and both tracks end early.
+  group('a listening socket the system took', () {
+    test('is listened on again at the same port', () async {
+      final url = register(['/good']);
+      expect(
+        (await fetch(url, range: 'bytes=0-1023')).$2,
+        source.sublist(0, 1024),
+      );
+      await proxy.closeListenerForTesting();
+      await expectLater(
+        fetch(url, range: 'bytes=1024-2047'),
+        throwsA(isA<SocketException>()),
+      );
+      expect(await proxy.revive(), isTrue);
+      final again = await fetch(url, range: 'bytes=500000-500999');
+      expect(again.$2, source.sublist(500000, 501000));
+    });
+
+    test('takes no transfer being served down with it', () async {
+      final url = register(['/slow']);
+      final pending = fetch(url);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await proxy.closeListenerForTesting();
+      expect(await proxy.revive(), isTrue);
+      final (response, bytes) = await pending.timeout(
+        const Duration(seconds: 20),
+      );
+      expect(response.statusCode, 200);
+      expect(bytes, source);
+    });
+
+    test('is told apart from a live one without a CDN request', () async {
+      final url = register(['/good']);
+      expect(await proxy.revive(), isTrue);
+      expect(paths, isEmpty);
+      expect(
+        (await fetch(url, range: 'bytes=0-1023')).$2,
+        source.sublist(0, 1024),
+      );
+    });
+
+    test('is lost for good once the session closed', () async {
+      proxy.close();
+      expect(await proxy.revive(), isFalse);
+    });
+  });
+
   test(
     'unknown paths cannot turn the listener into an arbitrary URL proxy',
     () async {
