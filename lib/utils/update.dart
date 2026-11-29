@@ -77,10 +77,19 @@ abstract final class Update {
       } else {
         isLatest = legacyIsLatest;
       }
+      // 自动检查只在官方版本变化时提示，所以“跳过此版本”按官方版本号记；
+      // 解析不出官方版本号时退回按 release tag 记。手动检查不受影响。
+      final String skipKey = latestUpstreamVersion ?? '${data['tag_name']}';
+      final bool canSkip =
+          latestUpstreamVersion == null ||
+          latestUpstreamVersion != currentUpstreamVersion;
       if (isLatest) {
         if (!isAuto) {
           SmartDialog.showToast('已是最新版本');
         }
+      } else if (isAuto &&
+          GStorage.setting.get(SettingBoxKey.skippedUpdateVersion) == skipKey) {
+        return;
       } else {
         SmartDialog.show(
           animationType: SmartAnimationType.centerFade_otherSlide,
@@ -126,6 +135,21 @@ abstract final class Update {
                     },
                     child: Text(
                       '不再提醒',
+                      style: TextStyle(color: colorScheme.outline),
+                    ),
+                  ),
+                if (canSkip)
+                  TextButton(
+                    onPressed: () {
+                      SmartDialog.dismiss();
+                      GStorage.setting.put(
+                        SettingBoxKey.skippedUpdateVersion,
+                        skipKey,
+                      );
+                      SmartDialog.showToast('已跳过 $skipKey，有更新的版本时再提醒');
+                    },
+                    child: Text(
+                      '跳过此版本',
                       style: TextStyle(color: colorScheme.outline),
                     ),
                   ),
