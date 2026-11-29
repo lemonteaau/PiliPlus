@@ -580,6 +580,12 @@ jobs:
       contents: write
       actions: write
     steps:
+      - name: Checkout release notes
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.sync.outputs.commit_sha }}
+          sparse-checkout: .github
+
       - name: Download app artifacts
         uses: actions/download-artifact@v8
         with:
@@ -599,33 +605,39 @@ jobs:
           MACOS_RESULT: ${{ needs.macos.result }}
           LINUX_RESULT: ${{ needs.linux.result }}
         run: |
-          passed="Android APK, unsigned iOS IPA"
+          # The notes are in Chinese: every user of this fork reads Chinese.
+          passed="安卓 APK、未签名 iOS IPA"
           missing=""
           for build in "Windows:$WINDOWS_RESULT" "macOS:$MACOS_RESULT" "Linux:$LINUX_RESULT"; do
             if [ "${build#*:}" = success ]; then
-              passed="$passed, ${build%%:*}"
+              passed="$passed、${build%%:*}"
             else
-              missing="${missing:+$missing, }${build%%:*}"
+              missing="${missing:+$missing、}${build%%:*}"
             fi
           done
 
           gh api "repos/bggRGjQaUbCoE/PiliPlus/releases/tags/$UPSTREAM_RELEASE_TAG" --jq '.body // ""' > "$RUNNER_TEMP/upstream-release-notes.md"
-          {
-            echo "Personal PiliPlus fork build $RELEASE_VERSION, based on upstream release $UPSTREAM_RELEASE_TAG."
-            echo
-            echo "Upstream: https://github.com/bggRGjQaUbCoE/PiliPlus/commit/$UPSTREAM_COMMIT"
-            echo "Upstream release: https://github.com/bggRGjQaUbCoE/PiliPlus/releases/tag/$UPSTREAM_RELEASE_TAG"
-            echo "Source: https://github.com/$GITHUB_REPOSITORY/commit/$COMMIT_SHA"
-            echo
-            echo "Upstream release notes ($UPSTREAM_RELEASE_TAG):"
-            echo
-            cat "$RUNNER_TEMP/upstream-release-notes.md"
-            echo
-            echo "Builds passed: $passed."
-            if [ -n "$missing" ]; then
-              echo "Not included, the build failed: $missing."
-            fi
-          } > "$RUNNER_TEMP/release-notes.md"
+
+          # This fork's changes are written by hand in .github/release-notes.md;
+          # the script leaves them out if the file is as it was at the last release.
+          previous_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')"
+          : > "$RUNNER_TEMP/previous-fork-notes.md"
+          if [ -n "$previous_tag" ] &&
+            previous="$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/release-notes.md?ref=$previous_tag" -H 'Accept: application/vnd.github.raw' 2>/dev/null)"; then
+            printf '%s\n' "$previous" > "$RUNNER_TEMP/previous-fork-notes.md"
+          fi
+
+          python3 .github/scripts/release_notes.py \
+            --upstream-tag "$UPSTREAM_RELEASE_TAG" \
+            --upstream-commit "$UPSTREAM_COMMIT" \
+            --repo "$GITHUB_REPOSITORY" \
+            --commit "$COMMIT_SHA" \
+            --passed "$passed" \
+            --missing "$missing" \
+            --upstream-notes "$RUNNER_TEMP/upstream-release-notes.md" \
+            --fork-notes .github/release-notes.md \
+            --previous-fork-notes "$RUNNER_TEMP/previous-fork-notes.md" \
+            > "$RUNNER_TEMP/release-notes.md"
 
           gh release create "$RELEASE_TAG" release-assets/* \
             --repo "$GITHUB_REPOSITORY" \
