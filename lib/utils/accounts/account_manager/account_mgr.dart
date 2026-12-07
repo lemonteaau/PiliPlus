@@ -216,6 +216,8 @@ class AccountManager extends Interceptor {
 
   static bool _skipCookie(String path) {
     return path.startsWith(blockServer) ||
+        // 空降助手请求连不上时会换到另一个官方地址，那里同样不能带 B 站 cookie
+        HttpString.sponsorBlockOfficialUrls.any(path.startsWith) ||
         path.contains('hdslb.com') ||
         path.contains('biliimg.com');
   }

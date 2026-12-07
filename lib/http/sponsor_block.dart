@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block_api.dart';
@@ -51,19 +52,61 @@ abstract final class SponsorBlock {
     return Error(statusMessage, code: res.statusCode);
   }
 
-  static String _api(String url) => '$blockServer/api/$url';
+  static String _api(String server, String url) => '$server/api/$url';
+
+  /// 上一次连通的官方地址，只存在内存里，下次启动从用户设置的地址开始
+  static String? _workingServer;
+
+  /// 本次请求依次尝试的地址。自定义服务器只试它自己；官方地址先试上一次连通的，
+  /// 再试另一个。
+  static List<String> get _servers {
+    final server = blockServer;
+    if (!HttpString.sponsorBlockOfficialUrls.contains(server)) {
+      return [server];
+    }
+    final first = _workingServer ?? server;
+    return [
+      first,
+      ...HttpString.sponsorBlockOfficialUrls.where((e) => e != first),
+    ];
+  }
+
+  /// 连接失败（statusCode -1）或者网关、Cloudflare 报的 5xx，说明这个地址
+  /// 暂时连不上，换备用地址再试；其他状态码是服务器自己的回答，直接返回。
+  static bool _unreachable(Response res) => switch (res.statusCode) {
+    -1 || 502 || 503 || 504 => true,
+    final int code => code >= 520 && code <= 530,
+    null => true,
+  };
+
+  static Future<Response> _request(
+    Future<Response> Function(String server) send,
+  ) async {
+    final servers = _servers;
+    late Response res;
+    for (final server in servers) {
+      res = await send(server);
+      if (!_unreachable(res)) {
+        if (servers.length > 1) _workingServer = server;
+        break;
+      }
+    }
+    return res;
+  }
 
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,
     required int cid,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.skipSegments),
-      queryParameters: {
-        'videoID': bvid,
-        'cid': cid,
-      },
-      options: options,
+    final res = await _request(
+      (server) => Request().get(
+        _api(server, SponsorBlockApi.skipSegments),
+        queryParameters: {
+          'videoID': bvid,
+          'cid': cid,
+        },
+        options: options,
+      ),
     );
 
     if (res.statusCode == 200) {
@@ -80,32 +123,38 @@ abstract final class SponsorBlock {
     SegmentType? category,
   }) async {
     assert((type == null) != (category == null));
-    final res = await Request().post(
-      _api(SponsorBlockApi.voteOnSponsorTime),
-      queryParameters: {
-        'UUID': uuid,
-        'type': ?type,
-        'category': ?category?.name,
-        'userID': Pref.blockUserID,
-      },
-      options: options,
+    final res = await _request(
+      (server) => Request().post(
+        _api(server, SponsorBlockApi.voteOnSponsorTime),
+        queryParameters: {
+          'UUID': uuid,
+          'type': ?type,
+          'category': ?category?.name,
+          'userID': Pref.blockUserID,
+        },
+        options: options,
+      ),
     );
     return res.statusCode == 200 ? const Success(null) : getErrMsg(res);
   }
 
   static Future<LoadingState<void>> viewedVideoSponsorTime(String uuid) async {
-    final res = await Request().post(
-      _api(SponsorBlockApi.viewedVideoSponsorTime),
-      data: {'UUID': uuid},
-      options: options,
+    final res = await _request(
+      (server) => Request().post(
+        _api(server, SponsorBlockApi.viewedVideoSponsorTime),
+        data: {'UUID': uuid},
+        options: options,
+      ),
     );
     return res.statusCode == 200 ? const Success(null) : getErrMsg(res);
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.uptimeStatus),
-      options: options,
+    final res = await _request(
+      (server) => Request().get(
+        _api(server, SponsorBlockApi.uptimeStatus),
+        options: options,
+      ),
     );
     if (res.statusCode == 200 &&
         res.data is String &&
@@ -119,13 +168,15 @@ abstract final class SponsorBlock {
     List<String> query, {
     String? userId,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.userInfo),
-      queryParameters: {
-        'userID': userId ?? Pref.blockUserID,
-        'values': jsonEncode(query),
-      },
-      options: options,
+    final res = await _request(
+      (server) => Request().get(
+        _api(server, SponsorBlockApi.userInfo),
+        queryParameters: {
+          'userID': userId ?? Pref.blockUserID,
+          'values': jsonEncode(query),
+        },
+        options: options,
+      ),
     );
     if (res.statusCode == 200) {
       return Success(UserInfo.fromJson(res.data));
@@ -139,27 +190,29 @@ abstract final class SponsorBlock {
     required double videoDuration,
     required List<PostSegmentModel> segments,
   }) async {
-    final res = await Request().post(
-      _api(SponsorBlockApi.skipSegments),
-      data: {
-        'videoID': bvid,
-        'cid': cid.toString(),
-        'userID': Pref.blockUserID,
-        'userAgent': kDebugMode
-            ? Constants.userAgent
-            : '${Constants.appName}/${BuildConfig.versionName}',
-        'videoDuration': videoDuration,
-        'segments': segments
-            .map(
-              (item) => {
-                'segment': [item.segment.first, item.segment.second],
-                'category': item.category.name,
-                'actionType': item.actionType.name,
-              },
-            )
-            .toList(),
-      },
-      options: options,
+    final res = await _request(
+      (server) => Request().post(
+        _api(server, SponsorBlockApi.skipSegments),
+        data: {
+          'videoID': bvid,
+          'cid': cid.toString(),
+          'userID': Pref.blockUserID,
+          'userAgent': kDebugMode
+              ? Constants.userAgent
+              : '${Constants.appName}/${BuildConfig.versionName}',
+          'videoDuration': videoDuration,
+          'segments': segments
+              .map(
+                (item) => {
+                  'segment': [item.segment.first, item.segment.second],
+                  'category': item.category.name,
+                  'actionType': item.actionType.name,
+                },
+              )
+              .toList(),
+        },
+        options: options,
+      ),
     );
 
     if (res.statusCode == 200) {
@@ -183,13 +236,15 @@ abstract final class SponsorBlock {
     required String bvid,
     required int cid,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.portVideo),
-      queryParameters: {
-        'videoID': bvid,
-        'cid': cid.toString(),
-      },
-      options: options,
+    final res = await _request(
+      (server) => Request().get(
+        _api(server, SponsorBlockApi.portVideo),
+        queryParameters: {
+          'videoID': bvid,
+          'cid': cid.toString(),
+        },
+        options: options,
+      ),
     );
 
     if (res.statusCode == 200) {
@@ -208,16 +263,18 @@ abstract final class SponsorBlock {
     required String ytbId,
     required int videoDuration,
   }) async {
-    final res = await Request().post(
-      _api(SponsorBlockApi.portVideo),
-      data: {
-        'bvID': bvid,
-        'cid': cid.toString(),
-        'ytbID': ytbId,
-        'userID': Pref.blockUserID,
-        'biliDuration': videoDuration,
-      },
-      options: options,
+    final res = await _request(
+      (server) => Request().post(
+        _api(server, SponsorBlockApi.portVideo),
+        data: {
+          'bvID': bvid,
+          'cid': cid.toString(),
+          'ytbID': ytbId,
+          'userID': Pref.blockUserID,
+          'biliDuration': videoDuration,
+        },
+        options: options,
+      ),
     );
 
     if (res.statusCode == 200) {
