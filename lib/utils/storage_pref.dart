@@ -380,10 +380,20 @@ abstract final class Pref {
   static bool get blockToast =>
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
-  static String get blockServer => _setting.get(
-    SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
-  );
+  static String get blockServer {
+    String server = _setting.get(
+      SettingBoxKey.blockServer,
+      defaultValue: HttpString.sponsorBlockBaseUrl,
+    );
+    // 末尾的 / 会让请求变成 //api/...，服务器返回 404
+    while (server.endsWith('/')) {
+      server = server.substring(0, server.length - 1);
+    }
+    if (server.isEmpty || server == HttpString.deadSponsorBlockBaseUrl) {
+      return HttpString.sponsorBlockBaseUrl;
+    }
+    return server;
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

@@ -14,5 +14,8 @@ abstract final class HttpString {
   static const String accountBaseUrl = 'https://account.bilibili.com';
   static const String mallBaseUrl = 'https://mall.bilibili.com';
 
-  static const String sponsorBlockBaseUrl = 'https://www.bsbsb.top';
+  static const String sponsorBlockBaseUrl = 'https://bsb.prts.cc';
+
+  /// 原空降助手服务器，已关停；存着这个地址的用户改用新的默认地址
+  static const String deadSponsorBlockBaseUrl = 'https://www.bsbsb.top';
 }
