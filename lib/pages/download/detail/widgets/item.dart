@@ -61,7 +61,11 @@ class DetailItem extends StatelessWidget {
           .map(
             (item) => ListTile(
               dense: true,
-              title: Text(SegmentType.values.byName(item.category).title),
+              // 服务器新增的分类（如 aigc_*）本地没有时，直接显示分类名
+              title: Text(
+                SegmentType.values.asNameMap()[item.category]?.title ??
+                    item.category,
+              ),
               contentPadding: const .only(left: 16, right: 8),
               subtitle: Text(
                 '${DurationUtils.formatDuration(item.segment.first / 1000)} 至 ${DurationUtils.formatDuration(item.segment[1] / 1000)}',
