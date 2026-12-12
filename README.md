@@ -1,15 +1,13 @@
 <div align="center">
     <img width="140" height="140" src="assets/images/logo/logo.png">
     <h1>PiliPlus 海外加速版</h1>
-    <p>给海外用户的哔哩哔哩第三方客户端，多线程下载，看视频少卡顿。</p>
     <p>基于 <a href="https://github.com/bggRGjQaUbCoE/PiliPlus">PiliPlus</a>，自动跟进上游更新。</p>
 </div>
 
 ## 和原版的区别
 
 - **多线程加速**：视频拆成小块，从多个 CDN 节点同时下载。默认开启，番剧和电影也支持，直播不加速。移植自 [B站线程撕裂者](https://github.com/MrTangLuyao/Bilibili-thread-ripper)，选项在「设置 → 音视频设置」，实现细节见 [docs/thread-ripper.md](docs/thread-ripper.md)。
-- **空降助手可用**：原来的服务器 bsbsb.top 已经关停，这里默认改用 [BilibiliSponsorBlock 社区](https://github.com/BilibiliSponsorBlock)维护的服务器，主域名连不上时自动换备用域名。它能跳过视频里的广告、片头片尾等片段，需要在「设置 → 其它设置」里打开。
-- **暂停很久也能接着看**：B 站的播放地址两小时后失效，这里会在到期前自动刷新，不会突然卡住或跳到结尾。
+- **空降助手可用**：原来的服务器 bsbsb.top 已经关停，默认改用 [BilibiliSponsorBlock 社区](https://github.com/BilibiliSponsorBlock)维护的服务器，主域名连不上时自动换备用域名。它能跳过视频里的广告、片头片尾等片段，需要在「设置 → 其它设置」里打开。
 
 其余功能与原版相同，见[原版介绍](https://github.com/bggRGjQaUbCoE/PiliPlus#readme)。
 
@@ -28,10 +26,6 @@
 - **安卓**：可以和原版同时安装，数据互不相通。
 - **iPhone、iPad**：安装包未签名，需要用 [SideStore](https://sidestore.io) 或 [AltStore](https://altstore.io) 等工具自签安装。
 - **macOS**：第一次打开会被系统拦下，到「系统设置 → 隐私与安全性」点「仍要打开」。
-
-## 反馈
-
-加速和空降助手的问题请提到[这里的 Issues](../../issues)，其他问题请先到[原项目](https://github.com/bggRGjQaUbCoE/PiliPlus/issues)查找。
 
 ## 致谢
 
