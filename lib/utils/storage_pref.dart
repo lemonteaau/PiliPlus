@@ -394,6 +394,9 @@ abstract final class Pref {
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
 
+  static bool get blockMirrorFallback =>
+      _setting.get(SettingBoxKey.blockMirrorFallback, defaultValue: true);
+
   static bool get checkDynamic =>
       _setting.get(SettingBoxKey.checkDynamic, defaultValue: true);
 

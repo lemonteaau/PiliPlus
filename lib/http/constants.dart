@@ -27,4 +27,8 @@ abstract final class HttpString {
 
   /// 原空降助手服务器，已关停；存着这个地址的用户改用新的默认地址
   static const String deadSponsorBlockBaseUrl = 'https://www.bsbsb.top';
+
+  /// 社区维护的服务器目录，官方地址都连不上时从里面挑镜像
+  static const String sponsorBlockServerListUrl =
+      'https://raw.githubusercontent.com/BilibiliSponsorBlock/server_list/main/data/servers.json';
 }

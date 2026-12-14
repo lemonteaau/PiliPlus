@@ -40,6 +40,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
   bool _blockTrack = Pref.blockTrack;
+  bool _blockMirror = Pref.blockMirrorFallback;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
 
@@ -267,6 +268,40 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           scale: 0.8,
           child: Switch(
             value: _blockTrack,
+            onChanged: (val) => update(),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _blockMirrorItem(
+    TextStyle titleStyle,
+    TextStyle subTitleStyle,
+  ) => Builder(
+    builder: (context) {
+      void update() {
+        _blockMirror = !_blockMirror;
+        setting.put(SettingBoxKey.blockMirrorFallback, _blockMirror);
+        (context as Element).markNeedsBuild();
+      }
+
+      return ListTile(
+        dense: true,
+        onTap: update,
+        title: Text(
+          '官方服务器连不上时使用社区镜像',
+          style: titleStyle,
+        ),
+        subtitle: Text(
+          '官方服务器的两个域名都连不上时，改从社区镜像读取片段。镜像只会收到视频号哈希的前 4 位；提交、投票、跳过统计和用户信息始终只发给官方服务器。使用自定义服务器时不生效。',
+          style: subTitleStyle,
+        ),
+        trailing: Transform.scale(
+          alignment: Alignment.centerRight,
+          scale: 0.8,
+          child: Switch(
+            value: _blockMirror,
             onChanged: (val) => update(),
           ),
         ),
@@ -513,6 +548,10 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           sliverDivider,
           SliverToBoxAdapter(
             child: _blockServerItem(theme, titleStyle, subTitleStyle),
+          ),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: _blockMirrorItem(titleStyle, subTitleStyle),
           ),
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),
