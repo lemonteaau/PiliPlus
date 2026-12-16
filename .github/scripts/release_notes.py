@@ -64,8 +64,6 @@ def main():
     if a.missing:
         builds += f'；构建失败、未包含：{a.missing}'
 
-    print(f'基于上游 PiliPlus {a.upstream_tag} 的个人修改版。')
-    print()
     print('## 本版修改')
     print()
     print(fork or '本版没有自己的修改，只同步了上游代码。')
