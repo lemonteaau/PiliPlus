@@ -12,6 +12,12 @@ on:
         description: Build and release now, ignoring the 7-day rule
         type: boolean
         default: false
+      apple_local:
+        description: >-
+          Skip the iOS and macOS jobs and don't publish: they are built on a
+          Mac and the release is made by hand from this run's artifacts
+        type: boolean
+        default: false
 
 concurrency:
   group: sync-upstream-build
@@ -187,7 +193,7 @@ jobs:
   ios:
     name: Build unsigned iOS IPA
     needs: sync
-    if: needs.sync.outputs.should_build == 'true'
+    if: needs.sync.outputs.should_build == 'true' && !inputs.apple_local
     runs-on: macos-26
     steps:
       - name: Checkout the commit being released
@@ -302,7 +308,7 @@ jobs:
   macos:
     name: Build macOS DMG
     needs: sync
-    if: needs.sync.outputs.should_build == 'true'
+    if: needs.sync.outputs.should_build == 'true' && !inputs.apple_local
     runs-on: macos-26
     steps:
       - name: Checkout the commit being released
@@ -574,6 +580,8 @@ jobs:
     name: Publish custom release
     needs: [sync, android, ios, windows, macos, linux]
     # A desktop build that fails is left out rather than holding back the mobile release.
+    # With apple_local the iOS job is skipped, so this doesn't run and the
+    # artifacts stay for the release made by hand.
     if: ${{ !cancelled() && needs.android.result == 'success' && needs.ios.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
