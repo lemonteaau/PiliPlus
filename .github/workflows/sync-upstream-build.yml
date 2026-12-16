@@ -620,7 +620,8 @@ jobs:
 
           # This fork's changes are written by hand in .github/release-notes.md;
           # the script leaves them out if the file is as it was at the last release.
-          previous_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false)][0].tag_name // ""')"
+          # On a rerun this tag's release may exist already; the last release is the one before it.
+          previous_tag="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '[.[] | select(.draft == false and .prerelease == false and .tag_name != env.RELEASE_TAG)][0].tag_name // ""')"
           : > "$RUNNER_TEMP/previous-fork-notes.md"
           if [ -n "$previous_tag" ] &&
             previous="$(gh api "repos/${GITHUB_REPOSITORY}/contents/.github/release-notes.md?ref=$previous_tag" -H 'Accept: application/vnd.github.raw' 2>/dev/null)"; then
@@ -639,12 +640,26 @@ jobs:
             --previous-fork-notes "$RUNNER_TEMP/previous-fork-notes.md" \
             > "$RUNNER_TEMP/release-notes.md"
 
-          gh release create "$RELEASE_TAG" release-assets/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --target "$COMMIT_SHA" \
-            --title "PiliPlus $RELEASE_VERSION" \
-            --notes-file "$RUNNER_TEMP/release-notes.md"
+          shopt -s nullglob
+          assets=(release-assets/*)
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A rerun after a build missed its runner (macOS often waits for one and is
+            # cancelled): add what this attempt built to the release the earlier attempt
+            # published, and refresh the list of builds in its notes.
+            if [ "${#assets[@]}" -gt 0 ]; then
+              gh release upload "$RELEASE_TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+            gh release edit "$RELEASE_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          else
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --target "$COMMIT_SHA" \
+              --title "PiliPlus $RELEASE_VERSION" \
+              --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
 
       - name: Delete build artifacts (the release has the files)
         shell: bash
