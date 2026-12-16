@@ -16,6 +16,7 @@ import 'package:PiliPlus/models/common/msg/msg_unread_type.dart';
 import 'package:PiliPlus/models/common/nav_bar_config.dart';
 import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/models/common/reply/reply_sort_type.dart';
+import 'package:PiliPlus/models/common/sponsor_block/default_skip_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models/common/super_chat_type.dart';
@@ -118,7 +119,7 @@ abstract final class Pref {
     final list = _setting.get(SettingBoxKey.blockSettings) as List?;
     if (list == null || list.length > SegmentType.values.length) {
       return SegmentType.values
-          .map((i) => Pair(first: i, second: SkipType.skipOnce))
+          .map((i) => Pair(first: i, second: i.defaultSkipType))
           .toList();
     }
     return SegmentType.values
@@ -127,7 +128,7 @@ abstract final class Pref {
             first: item,
             second: item.index < list.length
                 ? .values[list[item.index]]
-                : .skipOnce,
+                : item.defaultSkipType,
           ),
         )
         .toList();
@@ -377,15 +378,26 @@ abstract final class Pref {
   static bool get blockToast =>
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
-  static String get blockServer {
-    String server = _setting.get(
-      SettingBoxKey.blockServer,
-      defaultValue: SponsorBlockApi.server,
-    );
-    // 末尾的 / 会让请求变成 //api/...，服务器返回 404
+  /// 整理用户填的空降助手地址：去掉首尾空白和末尾的 /（会让请求变成
+  /// //api/...，服务器返回 404），没写协议时补上 https://
+  static String normalizeBlockServer(String server) {
+    server = server.trim();
     while (server.endsWith('/')) {
       server = server.substring(0, server.length - 1);
     }
+    if (server.isNotEmpty && !server.contains('://')) {
+      server = 'https://$server';
+    }
+    return server;
+  }
+
+  static String get blockServer {
+    final server = normalizeBlockServer(
+      _setting.get(
+        SettingBoxKey.blockServer,
+        defaultValue: SponsorBlockApi.server,
+      ),
+    );
     if (server.isEmpty || server == HttpString.deadSponsorBlockBaseUrl) {
       return SponsorBlockApi.server;
     }

@@ -380,8 +380,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
                 TextButton(
                   onPressed: () {
                     Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
+                    setting.put(
+                      SettingBoxKey.blockServer,
+                      Pref.normalizeBlockServer(_textController.text),
+                    );
+                    _blockServer = Pref.blockServer;
                     _checkServerStatus();
                     _getUserInfo();
                     (context as Element).markNeedsBuild();
