@@ -2,6 +2,10 @@
     <img width="140" height="140" src="assets/images/logo/logo.png">
     <h1>PiliPlus 海外加速版</h1>
     <p>基于 <a href="https://github.com/bggRGjQaUbCoE/PiliPlus">PiliPlus</a>，自动跟进上游更新。</p>
+    <p>
+        <a href="https://github.com/lemonteaau/PiliPlus/stargazers"><img src="https://img.shields.io/github/stars/lemonteaau/PiliPlus" alt="GitHub Stars"></a>
+        <a href="https://github.com/lemonteaau/PiliPlus/releases"><img src="https://img.shields.io/github/downloads/lemonteaau/PiliPlus/total" alt="Downloads"></a>
+    </p>
 </div>
 
 ## 和原版的区别
