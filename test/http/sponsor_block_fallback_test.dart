@@ -6,12 +6,14 @@ import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/http/sponsor_block_api.dart';
 import 'package:PiliPlus/http/sponsor_block_mirror.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
+import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,21 +60,21 @@ Map<String, dynamic> _server(String url, String upstreamUrl, String role) => {
 final _catalogBody = jsonEncode({
   'schemaVersion': 4,
   'servers': [
-    _server(HttpString.sponsorBlockBaseUrl, '', 'primary'),
+    _server(SponsorBlockApi.server, '', 'primary'),
     _server(HttpString.sponsorBlockBackupUrl, '', 'primary'),
-    _server('https://slow.example', HttpString.sponsorBlockBaseUrl, 'mirror'),
-    _server('https://fast.example/', HttpString.sponsorBlockBaseUrl, 'mirror'),
-    _server('https://indie.example', HttpString.sponsorBlockBaseUrl, 'mirror'),
+    _server('https://slow.example', SponsorBlockApi.server, 'mirror'),
+    _server('https://fast.example/', SponsorBlockApi.server, 'mirror'),
+    _server('https://indie.example', SponsorBlockApi.server, 'mirror'),
     _server(
       'https://nocaps.example',
       HttpString.sponsorBlockBackupUrl,
       'mirror',
     ),
     _server('https://other.example', 'https://elsewhere.example', 'mirror'),
-    _server('http://plain.example', HttpString.sponsorBlockBaseUrl, 'mirror'),
+    _server('http://plain.example', SponsorBlockApi.server, 'mirror'),
     _server(
-      HttpString.sponsorBlockBaseUrl,
-      HttpString.sponsorBlockBaseUrl,
+      SponsorBlockApi.server,
+      SponsorBlockApi.server,
       'mirror',
     ),
   ],
@@ -156,7 +158,7 @@ class _FakeAdapter implements HttpClientAdapter {
 void main() {
   late Directory tempDir;
   late _FakeAdapter adapter;
-  final primary = Uri.parse(HttpString.sponsorBlockBaseUrl).host;
+  final primary = Uri.parse(SponsorBlockApi.server).host;
   final backup = Uri.parse(HttpString.sponsorBlockBackupUrl).host;
 
   Future<LoadingState<List<SegmentItemModel>>> query({int cid = 1}) =>
@@ -276,7 +278,7 @@ void main() {
         SettingBoxKey.blockServer,
         'https://www.bsbsb.top/',
       );
-      expect(SponsorBlock.blockServer, HttpString.sponsorBlockBaseUrl);
+      expect(Pref.blockServer, SponsorBlockApi.server);
       await GStorage.setting.delete(SettingBoxKey.blockServer);
     });
 
@@ -448,7 +450,7 @@ void main() {
         category: SegmentType.sponsor,
       );
       await SponsorBlock.userInfo(const ['userID']);
-      await SponsorBlock.uptimeStatus();
+      await SponsorBlock.ready();
       await SponsorBlock.postSkipSegments(
         bvid: _bvid,
         cid: 1,

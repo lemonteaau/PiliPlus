@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
-import 'package:PiliPlus/http/sponsor_block.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -41,14 +40,8 @@ abstract final class SponsorBlockMirrors {
   static const maxMirrors = 3;
 
   /// 不带 B 站账号的 cookie，也不保存对方返回的 cookie
-  static Map<String, dynamic> get _noAccount => {'account': const NoAccount()};
-
-  static final _mirrorOptions = SponsorBlock.options.copyWith(
-    extra: _noAccount,
-  );
-
   static final _catalogOptions = Options(
-    extra: _noAccount,
+    extra: {'account': const NoAccount()},
     validateStatus: (_) => true,
   );
 
@@ -65,24 +58,26 @@ abstract final class SponsorBlockMirrors {
 
   /// 依次向镜像要 `api/[path]`，返回第一个 [accept] 认可的回答；
   /// 没认可的镜像在这一轮验证结果里先拿掉。一个都没有就返回 null。
+  /// [options] 用空降助手请求的那份（带 `NoAccount`，不带 B 站 cookie）。
   static Future<Response?> get(
     String path,
+    Options options,
     bool Function(Response res) accept,
   ) async {
-    for (final mirror in await _available()) {
-      final res = await _get('$mirror/api/$path', readTimeout, _mirrorOptions);
+    for (final mirror in await _available(options)) {
+      final res = await _get('$mirror/api/$path', readTimeout, options);
       if (accept(res)) return res;
       _verified?.remove(mirror);
     }
     return null;
   }
 
-  static Future<List<String>> _available() async {
+  static Future<List<String>> _available(Options options) async {
     if (_verified case final verified?
         when DateTime.now().isBefore(_verifiedUntil!)) {
       return [...verified];
     }
-    final verified = await (_verifying ??= _verify().whenComplete(
+    final verified = await (_verifying ??= _verify(options).whenComplete(
       () => _verifying = null,
     ));
     return [...verified];
@@ -90,14 +85,14 @@ abstract final class SponsorBlockMirrors {
 
   /// 同时验证目录里的镜像，按通过的先后（也就是响应快慢）排序；
   /// 凑够 [maxMirrors] 个就不再等剩下的
-  static Future<List<String>> _verify() async {
+  static Future<List<String>> _verify(Options options) async {
     final candidates = await _catalog();
     final verified = <String>[];
     final done = Completer<void>();
     var pending = candidates.length;
     if (pending == 0) done.complete();
     for (final mirror in candidates) {
-      _probe(mirror).then((ok) {
+      _probe(mirror, options).then((ok) {
         pending--;
         if (ok && verified.length < maxMirrors && !done.isCompleted) {
           verified.add(mirror);
@@ -118,11 +113,11 @@ abstract final class SponsorBlockMirrors {
 
   /// 确认是官方服务器的镜像：能连上、有 capabilities 接口、自称镜像、
   /// 数据不是自己的
-  static Future<bool> _probe(String mirror) async {
+  static Future<bool> _probe(String mirror, Options options) async {
     final res = await _get(
       '$mirror/api/capabilities',
       probeTimeout,
-      _mirrorOptions,
+      options,
     );
     if (res.statusCode != 200) return false;
     final data = _json(res.data);

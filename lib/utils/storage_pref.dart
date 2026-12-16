@@ -4,6 +4,7 @@ import 'package:PiliPlus/common/widgets/gesture/horizontal_drag_gesture_recogniz
     show deviceTouchSlop;
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/http/constants.dart';
+import 'package:PiliPlus/http/sponsor_block_api.dart';
 import 'package:PiliPlus/models/common/bar_hide_type.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamic_badge_mode.dart';
 import 'package:PiliPlus/models/common/dynamic/dynamics_type.dart';
@@ -379,14 +380,14 @@ abstract final class Pref {
   static String get blockServer {
     String server = _setting.get(
       SettingBoxKey.blockServer,
-      defaultValue: HttpString.sponsorBlockBaseUrl,
+      defaultValue: SponsorBlockApi.server,
     );
     // 末尾的 / 会让请求变成 //api/...，服务器返回 404
     while (server.endsWith('/')) {
       server = server.substring(0, server.length - 1);
     }
     if (server.isEmpty || server == HttpString.deadSponsorBlockBaseUrl) {
-      return HttpString.sponsorBlockBaseUrl;
+      return SponsorBlockApi.server;
     }
     return server;
   }
