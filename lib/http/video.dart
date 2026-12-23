@@ -9,6 +9,7 @@ import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/models/common/account_type.dart';
+import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/models/common/video/video_type.dart';
 import 'package:PiliPlus/models/home/rcmd/result.dart';
 import 'package:PiliPlus/models/model_hot_video_item.dart';
@@ -59,6 +60,8 @@ abstract final class VideoHttp {
     required int ps,
     required int freshIdx,
     bool desktop = false,
+    void Function(List raw)? onRaw,
+    bool silent = false,
   }) async {
     final Map<String, Object> params;
     if (desktop) {
@@ -88,22 +91,60 @@ abstract final class VideoHttp {
     final res = await Request().get(
       Api.recommendListWeb,
       queryParameters: await WbiSign.makSign(params),
+      options: silent ? Options(extra: {'silent': true}) : null,
     );
     if (res.data['code'] == 0) {
-      List<RcmdVideoItemModel> list = <RcmdVideoItemModel>[];
-      for (final i in res.data['data']['item']) {
-        //过滤掉live与ad，以及拉黑用户
-        if (_filterWebRcmd(i)) continue;
-        final videoItem = RcmdVideoItemModel.fromJson(i);
-        if (!RecommendFilter.filterWithExempt(videoItem)) {
-          list.add(videoItem);
-        }
-      }
-      return Success(list);
+      final List raw = res.data['data']['item'];
+      onRaw?.call(raw);
+      return Success(_parseWebRcmd(raw));
     } else {
       return Error(res.data['message']);
     }
   }
+
+  static List<RcmdVideoItemModel> _parseWebRcmd(List raw) {
+    final list = <RcmdVideoItemModel>[];
+    for (final i in raw) {
+      //过滤掉live与ad，以及拉黑用户
+      if (_filterWebRcmd(i)) continue;
+      final videoItem = RcmdVideoItemModel.fromJson(i);
+      if (!RecommendFilter.filterWithExempt(videoItem)) {
+        list.add(videoItem);
+      }
+    }
+    return list;
+  }
+
+  static List<BaseRcmdVideoItemModel> parseRcmd(RcmdSource source, List raw) =>
+      source == RcmdSource.app ? _parseAppRcmd(raw) : _parseWebRcmd(raw);
+
+  /// 按推荐来源请求首页推荐，[onRaw] 返回未解析的原始条目，[silent] 时失败不弹提示
+  static Future<LoadingState<List<BaseRcmdVideoItemModel>>> rcmdList(
+    RcmdSource source, {
+    required int freshIdx,
+    void Function(List raw)? onRaw,
+    bool silent = false,
+  }) => switch (source) {
+    RcmdSource.app => rcmdVideoListApp(
+      freshIdx: freshIdx,
+      onRaw: onRaw,
+      silent: silent,
+    ),
+    // 桌面端：与官方 Windows 客户端一致，每次请求 30 条
+    RcmdSource.desktop => rcmdVideoList(
+      freshIdx: freshIdx,
+      ps: 30,
+      desktop: true,
+      onRaw: onRaw,
+      silent: silent,
+    ),
+    RcmdSource.web => rcmdVideoList(
+      freshIdx: freshIdx,
+      ps: 20,
+      onRaw: onRaw,
+      silent: silent,
+    ),
+  };
 
   static bool _filterWebRcmd(dynamic i) {
     if (i['goto'] != 'av') return true;
@@ -136,6 +177,8 @@ abstract final class VideoHttp {
   // 添加额外的loginState变量模拟未登录状态
   static Future<LoadingState<List<RcmdVideoItemAppModel>>> rcmdVideoListApp({
     required int freshIdx,
+    void Function(List raw)? onRaw,
+    bool silent = false,
   }) async {
     final params = {
       'build': 8430300,
@@ -170,6 +213,7 @@ abstract final class VideoHttp {
       Api.recommendListApp,
       queryParameters: params,
       options: Options(
+        extra: silent ? {'silent': true} : null,
         headers: {
           'buvid': Accounts.get(.recommend).buvid,
           'fp_local': '1111111111111111111111111111111111111111111111111111111111111111',
@@ -186,19 +230,25 @@ abstract final class VideoHttp {
       ),
     );
     if (res.data['code'] == 0) {
-      final list = <RcmdVideoItemAppModel>[];
-      for (final i in res.data['data']['items']) {
-        // 屏蔽推广和拉黑用户
-        if (_filterAppRcmd(i)) continue;
-        final videoItem = RcmdVideoItemAppModel.fromJson(i);
-        if (!RecommendFilter.filterWithExempt(videoItem)) {
-          list.add(videoItem);
-        }
-      }
-      return Success(list);
+      final List raw = res.data['data']['items'];
+      onRaw?.call(raw);
+      return Success(_parseAppRcmd(raw));
     } else {
       return Error(res.data['message']);
     }
+  }
+
+  static List<RcmdVideoItemAppModel> _parseAppRcmd(List raw) {
+    final list = <RcmdVideoItemAppModel>[];
+    for (final i in raw) {
+      // 屏蔽推广和拉黑用户
+      if (_filterAppRcmd(i)) continue;
+      final videoItem = RcmdVideoItemAppModel.fromJson(i);
+      if (!RecommendFilter.filterWithExempt(videoItem)) {
+        list.add(videoItem);
+      }
+    }
+    return list;
   }
 
   static bool _filterHotAndRank(dynamic i) {

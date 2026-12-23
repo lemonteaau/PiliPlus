@@ -973,6 +973,9 @@ abstract final class Pref {
   static bool get enableSaveLastData =>
       _setting.get(SettingBoxKey.enableSaveLastData, defaultValue: true);
 
+  static bool get enableRcmdPrefetch =>
+      _setting.get(SettingBoxKey.enableRcmdPrefetch, defaultValue: true);
+
   static double get defaultToastOp =>
       _setting.get(SettingBoxKey.defaultToastOp, defaultValue: 1.0);
 

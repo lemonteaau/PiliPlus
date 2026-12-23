@@ -56,6 +56,7 @@ abstract final class SettingBoxKey {
       appRcmd = 'appRcmd',
       rcmdSource = 'rcmdSource',
       enableSaveLastData = 'enableSaveLastData',
+      enableRcmdPrefetch = 'enableRcmdPrefetch',
       minDurationForRcmd = 'minDurationForRcmd',
       minPlayForRcmd = 'minPlayForRcmd',
       minLikeRatioForRecommend = 'minLikeRatioForRecommend',

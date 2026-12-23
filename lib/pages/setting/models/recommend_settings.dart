@@ -3,6 +3,7 @@ import 'package:PiliPlus/models/common/rcmd_source.dart';
 import 'package:PiliPlus/pages/rcmd/controller.dart';
 import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/select_dialog.dart';
+import 'package:PiliPlus/services/rcmd_prefetch.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
@@ -18,6 +19,21 @@ List<SettingsModel> get recommendSettings => [
     getSubtitle: () => Pref.rcmdSource.label,
     leading: const Icon(Icons.swap_horiz_outlined),
     onTap: _showRcmdSourceDialog,
+  ),
+  SwitchModel(
+    title: '提前准备下次启动的推荐',
+    subtitle: '后台多取一批推荐和封面存到本地，下次打开直接显示',
+    leading: const Icon(Icons.rocket_launch_outlined),
+    setKey: SettingBoxKey.enableRcmdPrefetch,
+    defaultVal: true,
+    onChanged: (value) {
+      RcmdPrefetch.enabled = value;
+      if (value) {
+        RcmdPrefetch.prepare(Pref.rcmdSource);
+      } else {
+        RcmdPrefetch.clear();
+      }
+    },
   ),
   SwitchModel(
     title: '保留首页推荐刷新',
@@ -152,5 +168,6 @@ void _switchRcmdSource(RcmdSource value, VoidCallback setState) {
   } catch (e) {
     if (kDebugMode) debugPrint('$e');
   }
+  RcmdPrefetch.prepare(value);
   SmartDialog.showToast('已切换为${value.label}');
 }

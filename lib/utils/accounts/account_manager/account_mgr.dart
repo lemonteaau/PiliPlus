@@ -137,7 +137,9 @@ class AccountManager extends Interceptor {
       return handler.next(err);
     }
 
-    if (options.method != 'POST') toast(err);
+    if (options.method != 'POST' && options.extra['silent'] != true) {
+      toast(err);
+    }
 
     if (err.response case final res?) {
       if (_boundRequestAccount(options) case final account?) {
