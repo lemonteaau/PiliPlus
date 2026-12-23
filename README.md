@@ -12,6 +12,7 @@
 
 - **多线程加速**：视频拆成小块，从多个 CDN 节点同时下载。默认开启，番剧和电影也支持，直播不加速。移植自 [B站线程撕裂者](https://github.com/MrTangLuyao/Bilibili-thread-ripper)，选项在「设置 → 音视频设置」，实现细节见 [docs/thread-ripper.md](docs/thread-ripper.md)。
 - **空降助手可用**：原来的服务器 bsbsb.top 已经关停，默认改用 [BilibiliSponsorBlock 社区](https://github.com/BilibiliSponsorBlock)维护的服务器，主域名连不上时自动换备用域名。它能跳过视频里的广告、片头片尾等片段，需要在「设置 → 其它设置」里打开。
+- **打开就有推荐**：每次使用时在后台提前存好下一批首页推荐和封面，下次冷启动直接显示，不用等加载；没网时也能看到上次存下的内容。默认开启，可以在「设置 → 推荐流设置」里关掉。
 
 其余功能与原版相同，见[原版介绍](https://github.com/bggRGjQaUbCoE/PiliPlus#readme)。
 
