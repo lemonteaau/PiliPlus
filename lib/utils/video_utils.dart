@@ -72,7 +72,9 @@ abstract final class VideoUtils {
           if (selectedCDNService == CDNService.backupUrl) {
             return url;
           }
-          return uri.replace(host: selectedCDNService.host).toString();
+          return uri
+              .replace(host: selectedCDNService.host, port: 443)
+              .toString();
         }
       }
 
