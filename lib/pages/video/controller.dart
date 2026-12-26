@@ -30,6 +30,7 @@ import 'package:PiliPlus/models_new/download/bili_download_entry_info.dart';
 import 'package:PiliPlus/models_new/media_list/media_list.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_detail/data.dart';
+import 'package:PiliPlus/models_new/video/video_detail/dimension.dart';
 import 'package:PiliPlus/models_new/video/video_detail/episode.dart' as ugc;
 import 'package:PiliPlus/models_new/video/video_pbp/data.dart';
 import 'package:PiliPlus/models_new/video/video_play_info/subtitle.dart';
@@ -54,7 +55,6 @@ import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
 import 'package:PiliPlus/utils/extension/nested_scroll_ext.dart';
-import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/path_utils.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -194,20 +194,19 @@ class VideoDetailController extends GetxController
   ScrollController get nestedScrollController =>
       _nestedScrollController ??= ScrollController();
 
+  late double ratio;
+  late bool verticalLayout;
   late final RxBool isVertical;
   late final RxDouble scrollRatio = 0.0.obs;
 
   late double minVideoHeight;
   late double maxVideoHeight;
-  late double videoHeight;
   late double lastPinnedHeight = maxVideoHeight;
 
   void onSetVideoConstraints(
-    double videoHeight,
     double minVideoHeight,
     double maxVideoHeight,
   ) {
-    this.videoHeight = videoHeight;
     this.minVideoHeight = minVideoHeight;
     this.maxVideoHeight = maxVideoHeight;
   }
@@ -244,10 +243,10 @@ class VideoDetailController extends GetxController
           final part = ugcIntroCtr.videoDetail.value.pages?.firstWhereOrNull(
             (e) => e.cid == cid,
           );
-          if (part != null) {
+          if (part != null && part.dimension != null) {
             final dimension = part.dimension!;
-            width = dimension.width!;
-            height = dimension.height!;
+            width = dimension.width;
+            height = dimension.height;
           } else {
             return;
           }
@@ -255,9 +254,15 @@ class VideoDetailController extends GetxController
           return;
         }
       }
-      final newIsVertical = height > width;
+
+      final layoutInfo = Dimension.calcLayoutInfo(width, height);
+      final newRatio = layoutInfo.ratio;
+      final newIsVertical = layoutInfo.isVertical;
+      verticalLayout = layoutInfo.verticalLayout;
+      final needsRefresh = ratio != newRatio;
+      ratio = newRatio;
+
       if (_nestedScrollController?.hasClients != true) {
-        videoHeight = newIsVertical ? maxVideoHeight : minVideoHeight;
         if (isVertical.rawValue != newIsVertical) {
           isVertical.value = newIsVertical;
           _needRefreshOnDimensionChanged(newIsVertical);
@@ -266,39 +271,11 @@ class VideoDetailController extends GetxController
       }
       if (isVertical.rawValue != newIsVertical) {
         isVertical.value = newIsVertical;
-        final newVideoHeight = newIsVertical ? maxVideoHeight : minVideoHeight;
-        if (videoHeight != newVideoHeight) {
-          if (newVideoHeight > videoHeight) {
-            // current minVideoHeight
-            videoHeight = maxVideoHeight;
-            if (_needRefreshOnDimensionChanged(newIsVertical)) {
-              _refreshPage();
-            }
-          } else {
-            // current maxVideoHeight
-            final currentHeight =
-                (maxVideoHeight - nestedScrollController.offset).toPrecision(2);
-            double minVideoHeightPrecise = minVideoHeight.toPrecision(2);
-            if (currentHeight == minVideoHeightPrecise) {
-              videoHeight = minVideoHeight;
-              if (_needRefreshOnDimensionChanged(newIsVertical)) {
-                _refreshPage();
-              }
-            } else if (currentHeight < minVideoHeightPrecise) {
-              // expand
-              videoHeight = minVideoHeight;
-              if (_needRefreshOnDimensionChanged(newIsVertical)) {
-                _refreshPage();
-              }
-            } else {
-              // collapse
-              videoHeight = minVideoHeight;
-              if (_needRefreshOnDimensionChanged(newIsVertical)) {
-                _refreshPage();
-              }
-            }
-          }
+        if (_needRefreshOnDimensionChanged(newIsVertical) || needsRefresh) {
+          _refreshPage();
         }
+      } else if (needsRefresh) {
+        _refreshPage();
       }
     } catch (_) {}
   }
@@ -387,7 +364,12 @@ class VideoDetailController extends GetxController
     pgcType = args['pgcType'];
     heroTag = args['heroTag'];
     cover = RxString(args['cover'] ?? '');
-    isVertical = RxBool(args['isVertical'] ?? false);
+
+    final Dimension? dimension = args['dimension'];
+    final layoutInfo = dimension?.layoutInfo ?? Dimension.kVideoLayoutInfo;
+    ratio = layoutInfo.ratio;
+    isVertical = RxBool(layoutInfo.isVertical);
+    verticalLayout = layoutInfo.verticalLayout;
 
     sourceType = args['sourceType'] ?? SourceType.normal;
     isFileSource = sourceType == SourceType.file;
@@ -740,12 +722,7 @@ class VideoDetailController extends GetxController
     seek ??= getFirstSegment();
     await plPlayerController.setDataSource(
       isFileSource
-          ? FileSource(
-              dir: entry.entryDirPath,
-              typeTag: entry.typeTag!,
-              isMp4: entry.mediaType == 1,
-              hasDashAudio: entry.hasDashAudio,
-            )
+          ? FileSource.fromEntry(entry)
           : NetworkSource(
               videoSource: videoUrl!,
               audioSource: audioUrl,

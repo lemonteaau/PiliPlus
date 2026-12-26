@@ -505,13 +505,17 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         : kToolbarHeight;
   }
 
-  List<Widget> _headerSliverBuilder(bool isPipMode) {
+  List<Widget> _headerSliverBuilder(bool isPipMode, bool isFullScreen) {
     return [
       VideoHeader(
         padding: padding,
-        isVertical: videoDetailController.isVertical.value,
+        ratio: videoDetailController.ratio,
+        isVertical:
+            videoDetailController.isVertical.value ||
+            videoDetailController.verticalLayout,
         isFullScreen: isFullScreen || !isPortrait || isPipMode,
         callback: videoDetailController.onSetVideoConstraints,
+        controller: videoDetailController.nestedScrollController,
         child: videoPlayer(),
       ),
     ];
@@ -530,7 +534,8 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         controller: videoDetailController.nestedScrollController,
         scrollBehavior: const NoOverscrollIndicator(),
         pinnedHeaderSliverHeightBuilder: _pinnedHeaderSliverHeightBuilder,
-        headerSliverBuilder: (_, _) => _headerSliverBuilder(isPipMode),
+        headerSliverBuilder: (_, _) =>
+            _headerSliverBuilder(isPipMode, isFullScreen),
         body: MiniScaffold(
           key: videoDetailController.childKey,
           body: Column(
