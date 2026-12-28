@@ -1,0 +1,80 @@
+name: Rerun builds that got no runner
+
+# The iOS and macOS jobs of "Sync upstream and build custom apps" often wait for
+# a macOS arm64 runner until GitHub cancels them ("The job was not acquired by
+# Runner"); a rerun usually gets one by the second or third try. This reruns the
+# failed jobs of such a run, waiting for each attempt, up to MAX_ATTEMPTS in all.
+# A run with any other failure (a merge conflict, a build error) is left alone.
+on:
+  workflow_run:
+    workflows: ["Sync upstream and build custom apps"]
+    types: [completed]
+
+# A rerun's completion may start this workflow again: one invocation per run at a time.
+concurrency:
+  group: auto-rerun-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  rerun:
+    name: Rerun jobs that got no runner
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      MAX_ATTEMPTS: 4
+    steps:
+      - name: Rerun failed jobs while they only lacked a runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          api() { gh api "repos/${GITHUB_REPOSITORY}/$1" "${@:2}"; }
+
+          # Prints "yes" when every failed or cancelled job of the run's latest attempt
+          # was cancelled for want of a runner (or by a passing billing lock).
+          only_runner_failures() {
+            local attempt=$1 bad=0 lacked=0 id msgs
+            while read -r id; do
+              [ -n "$id" ] || continue
+              bad=$((bad + 1))
+              msgs="$(api "check-runs/$id/annotations" --jq '.[].message' || true)"
+              if grep -qiE 'not acquired by Runner|account is locked due to a billing issue' <<<"$msgs"; then
+                lacked=$((lacked + 1))
+              else
+                echo "job $id failed for another reason: $(head -c 300 <<<"$msgs")" >&2
+              fi
+            done < <(api "actions/runs/$RUN_ID/attempts/$attempt/jobs?per_page=100" \
+              --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .id')
+            echo "attempt $attempt: $bad failed or cancelled, $lacked for want of a runner" >&2
+            [ "$bad" -gt 0 ] && [ "$bad" -eq "$lacked" ] && echo yes || echo no
+          }
+
+          while :; do
+            read -r status conclusion attempt < <(api "actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion) \(.run_attempt)"')
+            if [ "$status" != completed ]; then
+              sleep 60
+              continue
+            fi
+            if [ "$conclusion" = success ]; then
+              echo "Run $RUN_ID succeeded on attempt $attempt."
+              exit 0
+            fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "Run $RUN_ID still failing after $attempt attempts; leaving it."
+              exit 0
+            fi
+            if [ "$(only_runner_failures "$attempt")" != yes ]; then
+              echo "Run $RUN_ID has failures a rerun won't fix; leaving it."
+              exit 0
+            fi
+            echo "Rerunning the failed jobs of run $RUN_ID (attempt $((attempt + 1)) of $MAX_ATTEMPTS)."
+            api "actions/runs/$RUN_ID/rerun-failed-jobs" -X POST
+            # Give the new attempt time to start before polling its status.
+            sleep 120
+          done

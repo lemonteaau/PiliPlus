@@ -580,10 +580,13 @@ jobs:
   release:
     name: Publish custom release
     needs: [sync, android, ios, windows, macos, linux]
-    # A desktop build that fails is left out rather than holding back the mobile release.
-    # With apple_local the iOS job is skipped, so this doesn't run and the
-    # artifacts stay for the release made by hand.
-    if: ${{ !cancelled() && needs.android.result == 'success' && needs.ios.result == 'success' }}
+    # Only Android has to succeed: an iOS or desktop build that fails (the Apple
+    # jobs often get no macOS runner) is left out rather than holding back the
+    # release, and is added to it when a rerun of the failed jobs succeeds
+    # (auto-rerun.yml reruns jobs that got no runner).
+    # With apple_local the iOS and macOS jobs are skipped and this doesn't run:
+    # the artifacts stay for the release made by hand.
+    if: ${{ !cancelled() && !inputs.apple_local && needs.android.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -610,14 +613,15 @@ jobs:
           RELEASE_VERSION: ${{ needs.sync.outputs.release_version }}
           UPSTREAM_RELEASE_TAG: ${{ needs.sync.outputs.upstream_release_tag }}
           UPSTREAM_COMMIT: ${{ needs.sync.outputs.upstream_commit }}
+          IOS_RESULT: ${{ needs.ios.result }}
           WINDOWS_RESULT: ${{ needs.windows.result }}
           MACOS_RESULT: ${{ needs.macos.result }}
           LINUX_RESULT: ${{ needs.linux.result }}
         run: |
           # The notes are in Chinese: every user of this fork reads Chinese.
-          passed="安卓 APK、未签名 iOS IPA"
+          passed="安卓 APK"
           missing=""
-          for build in "Windows:$WINDOWS_RESULT" "macOS:$MACOS_RESULT" "Linux:$LINUX_RESULT"; do
+          for build in "未签名 iOS IPA:$IOS_RESULT" "Windows:$WINDOWS_RESULT" "macOS:$MACOS_RESULT" "Linux:$LINUX_RESULT"; do
             if [ "${build#*:}" = success ]; then
               passed="$passed、${build%%:*}"
             else
