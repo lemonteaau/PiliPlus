@@ -74,7 +74,8 @@ class RcmdController extends CommonListController
       loadingState.value = Success(fallback);
       return true;
     }
-    return enableSaveLastData;
+    return enableSaveLastData &&
+        loadingState.value.dataOrNull?.isNotEmpty == true;
   }
 
   @override
